@@ -13,3 +13,4 @@ target/
 *.out
 *.so
 .DS_Store
+.tools/
