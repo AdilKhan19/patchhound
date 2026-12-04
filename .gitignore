@@ -1,0 +1,15 @@
+# Python temporary files
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Rust build artifacts
+target/
+
+# Compiled test binaries & OS junk
+*.exe
+*.out
+*.so
+.DS_Store
