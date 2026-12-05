@@ -1,12 +1,88 @@
 # PatchHound 
 
-**Local-First AI Binary Diff & 1-Day Vulnerability Analyzer**
+**Local-First AI Semantic Binary Diff & 1-Day Vulnerability Analyzer (CLI + MCP Server)**
 
-PatchHound bridges low-level binary analysis with local Large Language Models. It compares two compiled binaries (`v1` vs `v2`), filters out thousands of unchanged functions using Control Flow Graph (CFG) hashing, and uses local AI to explain security patches in plain English.
+[![PatchHound CI](https://github.com)](https://github.com)
+[![License: MIT](https://shields.io)](LICENSE)
+[![Rust](https://shields.io)](core-rust/)
+[![Python](https://shields.io)](engine-python/)
 
-## Architecture
-- **`core-rust/`**: High-performance Control Flow Graph (CFG) & stripped-binary function matcher.
-- **`engine-python/`**: Disassembler bridge (Rizin/Ghidra), local LLM security auditor (Ollama), and MCP server.
+**PatchHound** bridges low-level reverse engineering with local Large Language Models and the **Model Context Protocol (MCP)**. Feed it an unpatched binary (`v1`) and a patched binary (`v2`): PatchHound disassembles the machine code, filters out unchanged functions using address-normalized logic hashing, aligns shifted functions via mnemonic similarity, and explains hidden security fixes in plain English.
 
-## Status
-**Active Development** — Building core v0.1.0 architecture.
+---
+
+##  Why PatchHound?
+- **Zero-Cloud Privacy:** Runs 100% offline with [Ollama](https://ollama.com)—analyze proprietary firmware, closed-source patches, or malware without leaking binaries to cloud APIs.
+- **Address-Normalized Logic Hashing:** Relocated functions with shifted memory addresses are automatically deduplicated so you only audit real logic changes.
+- **Stripped Binary Support:** Recovers function boundaries directly from x86/x64 prologues even when debug symbols are completely stripped.
+- **Native MCP Server for AI Agents:** Plug `patchhound-mcp` directly into **Claude Code, Cursor, or Windsurf** so your AI assistant can diff compiled binaries autonomously.
+- **Hybrid Rust + Python Architecture:** High-speed PE/ELF section & rolling opcode fingerprinting in Rust (`core-rust/`) paired with Capstone disassembly & Pydantic-enforced LLM auditing (`engine-python/`).
+
+---
+
+##  Quickstart
+
+### 1. Install
+```bash
+git clone https://github.com
+cd patchhound
+python -m venv .venv
+source .venv/bin/activate  # On Windows: .\.venv\Scripts\Activate.ps1
+python -m pip install -e ./engine-python
+```
+
+### 2. Run a Structural Binary Diff (No LLM Required)
+```bash
+PYTHONPATH=engine-python python -m patchhound.cli samples/vuln_v1.exe samples/patched_v2.exe --no-ai
+```
+
+**Example Output:**
+```text
+╭────────────────────────────────────────────────────────╮
+│ PatchHound v0.3.0 — Semantic Binary Patch Analyzer     │
+╰────────────────────────────────────────────────────────╯
+✓ Analyzed 47 functions | 44 identical (filtered out) | 2 modified
+
+         Modified Functions (Semantic Alignment)
+┏━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┓
+┃ v1 -> v2 Function ┃ v1 Size ┃ v2 Size ┃ v1 Logic Hash┃ v2 Logic Hash┃
+┡━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━┩
+│ sub_859 -> sub_865│ 183 B   │ 187 B   │ e4327d137697 │ d38e155abb19 │
+└───────────────────┴─────────┴─────────┴──────────────┴──────────────┘
+```
+
+### 3. Run Full AI 1-Day Vulnerability Audit (Requires Local Ollama)
+```bash
+ollama pull qwen2.5-coder:7b
+PYTHONPATH=engine-python python -m patchhound.cli samples/vuln_v1.exe samples/patched_v2.exe
+```
+
+---
+
+##  Using PatchHound as an MCP Server (Claude Desktop / Cursor)
+Add this to your MCP configuration (`claude_desktop_config.json` or `.cursor/mcp.json`):
+```json
+{
+  "mcpServers": {
+    "patchhound": {
+      "command": "python",
+      "args": ["-m", "patchhound.mcp_server"]
+    }
+  }
+}
+```
+
+Your AI agent now has access to:
+- `diff_binaries_structural(old_binary_path, new_binary_path)`
+- `audit_binary_patch_with_local_ai(old_binary_path, new_binary_path, ollama_model)`
+
+---
+
+##  Repository Architecture
+```text
+patchhound/
+├── .github/workflows/  # Automated CI pipeline (Rust Cargo + Python Capstone tests)
+├── core-rust/          # Native PE/ELF parser & rolling 64-byte block signature engine
+├── engine-python/      # Capstone disassembler, mnemonic aligner, Ollama auditor & MCP server
+└── samples/            # Ground-truth C test cases (stack buffer overflow + auth bypass)
+```
