@@ -11,9 +11,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build Rust Core Engine
-        working-directory: core-rust
-        run: cargo build --release
+      - name: Compile Sample & Run Rust Core Engine
+        run: |
+          gcc samples/vuln_v1.c -o /tmp/vuln_v1
+          cd core-rust
+          cargo run --release -- /tmp/vuln_v1
 
   test-python-engine:
     runs-on: ubuntu-latest
@@ -22,9 +24,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Compile C Ground-Truth Samples & Run Diff
+      - name: Compile C Samples & Run PatchHound CLI + MCP Check
         run: |
-          gcc samples/vuln_v1.c -o /tmp/vuln_v1
-          gcc samples/patched_v2.c -o /tmp/patched_v2
+          gcc -fcf-protection=none samples/vuln_v1.c -o /tmp/vuln_v1
+          gcc -fcf-protection=none samples/patched_v2.c -o /tmp/patched_v2
           pip install typer rich pefile capstone ollama pydantic mcp
           PYTHONPATH=engine-python python -m patchhound.cli /tmp/vuln_v1 /tmp/patched_v2 --no-ai
+          PYTHONPATH=engine-python python -c "import patchhound.mcp_server; print('MCP server loaded OK')"
