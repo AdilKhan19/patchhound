@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "patchhound"
+version = "0.2.0"
+description = "Local-First AI Semantic Binary Diff & 1-Day Vulnerability Analyzer"
+requires-python = ">=3.10"
+dependencies = [
+    "typer>=0.12.0",
+    "rich>=13.7.0",
+    "pefile>=2023.2.7",
+    "capstone>=5.0.1",
+    "ollama>=0.3.0",
+    "pydantic>=2.7.0",
+    "mcp>=1.0.0"
+]
+
+[project.scripts]
+patchhound = "patchhound.cli:app"
+patchhound-mcp = "patchhound.mcp_server:run_server"
