@@ -2,10 +2,6 @@
 
 [![M8ven Score](https://m8ven.ai/badge/mcp/adilkhan19-patchhound-76a2jz?v=3e0d8453fe30c98a59486fe395ef9669)](https://m8ven.ai/mcp/adilkhan19-patchhound-76a2jz?s=readme)
 
-[![M8ven Score](https://m8ven.ai/badge/mcp/adilkhan19-patchhound-76a2jz)](https://m8ven.ai/mcp/adilkhan19-patchhound-76a2jz?s=readme)
-
-[![M8ven Score](https://m8ven.ai/badge/mcp/adilkhan19/patchhound)](https://m8ven.ai/mcp/adilkhan19/patchhound?s=readme)
-
 **Local-First AI Semantic Binary Diff & 1-Day Vulnerability Analyzer (CLI + MCP Server)**
 
 [![PatchHound CI](https://github.com)](https://github.com)
