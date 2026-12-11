@@ -17,3 +17,6 @@ target/
 
 .venv*
 *.egg-info/
+
+audit_report.md
+*.sarif
