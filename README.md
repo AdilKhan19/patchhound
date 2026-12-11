@@ -34,10 +34,12 @@ python -m pip install -e ./engine-python
 ```
 
 ### 2. Run a Structural Binary Diff (No LLM Required)
-```bash
-PYTHONPATH=engine-python python -m patchhound.cli samples/vuln_v1.exe samples/patched_v2.exe --no-ai
-```
 
+```bash
+PYTHONPATH=engine-python python -m patchhound.cli samples/vuln_v1.exe samples/patched_v2.exe --no-ai --show-asm
+
+PYTHONPATH=engine-python python -m patchhound.cli samples/vuln_v1.exe samples/patched_v2.exe --no-ai --output audit_report.md --sarif results.sarif
+```
 **Example Output:**
 ```text
 ╭────────────────────────────────────────────────────────╮
