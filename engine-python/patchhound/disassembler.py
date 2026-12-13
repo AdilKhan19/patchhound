@@ -1,28 +1,55 @@
 import hashlib
 import re
 import pefile
-from capstone import Cs, CS_ARCH_X86, CS_MODE_64, CS_MODE_32
+from capstone import (
+    Cs,
+    CS_ARCH_X86,
+    CS_ARCH_ARM64,
+    CS_MODE_64,
+    CS_MODE_32,
+    CS_MODE_ARM,
+)
 
-def _find_prologue_offsets(text_bytes: bytes) -> list[tuple[int, str]]:
-    """
-    Scans for standard x86_64 function prologues (push rbp; mov rbp, rsp -> 55 48 89 e5)
-    to recover function boundaries in stripped binaries.
-    """
+# Common function prologues across modern compilers (GCC, Clang, MSVC)
+X64_PROLOGUES = [
+    b"\xf3\x0f\x1e\xfa\x55\x48\x89\xe5",  # endbr64; push rbp; mov rbp, rsp (modern Linux GCC)
+    b"\x55\x48\x89\xe5",                  # push rbp; mov rbp, rsp (standard x86_64)
+    b"\x48\x83\xec",                      # sub rsp, imm8 (optimized -O2 / Windows x64 leaf/frame)
+    b"\x48\x81\xec",                      # sub rsp, imm32 (large stack frame)
+]
+
+def _find_x64_prologues(text_bytes: bytes) -> list[tuple[int, str]]:
+    """Scans executable bytes for multiple x86_64 function prologues."""
+    offsets = set()
+    for pat in X64_PROLOGUES:
+        idx = 0
+        while True:
+            pos = text_bytes.find(pat, idx)
+            if pos == -1:
+                break
+            # Avoid double-counting if push rbp immediately follows endbr64
+            if pat == b"\x55\x48\x89\xe5" and pos >= 4 and text_bytes[pos - 4 : pos] == b"\xf3\x0f\x1e\xfa":
+                idx = pos + 4
+                continue
+            offsets.add(pos)
+            idx = pos + len(pat)
+
+    return [(off, f"sub_{off:x}") for off in sorted(offsets)]
+
+def _find_arm64_prologues(text_bytes: bytes) -> list[tuple[int, str]]:
+    """Scans 4-byte aligned ARM64 instructions for standard STP x29, x30 frame setup."""
     prologues = []
-    pattern = b"\x55\x48\x89\xe5"
-    idx = 0
-    while True:
-        pos = text_bytes.find(pattern, idx)
-        if pos == -1:
-            break
-        prologues.append((pos, f"sub_{pos:x}"))
-        idx = pos + 4
+    # ARM64 instructions are fixed 4-byte little-endian words; 0xfd 0x7b ... 0xa9 = stp x29, x30, [sp, #-N]!
+    for off in range(0, len(text_bytes) - 4, 4):
+        word = text_bytes[off : off + 4]
+        if word[0] == 0xFD and word[1] == 0x7B and word[3] == 0xA9:
+            prologues.append((off, f"sub_{off:x}"))
     return prologues
 
 def extract_functions(binary_path: str) -> list[dict]:
     """
-    Parses a binary executable (Windows PE or Linux ELF), disassembles functions
-    with Capstone, and computes address-normalized logic hashes + mnemonic signatures.
+    Parses Windows PE or Linux ELF binaries (x86, x86_64, ARM64), disassembles
+    functions with Capstone, and computes address-normalized logic hashes.
     """
     with open(binary_path, "rb") as f:
         magic = f.read(4)
@@ -38,7 +65,7 @@ def _disassemble_segments(
     text_bytes: bytes,
     base_va: int,
     symbols: list[tuple[int, str]],
-    is_64: bool = True,
+    arch: str = "x86_64",
 ) -> list[dict]:
     symbols.sort(key=lambda x: x[0])
     unique_symbols = []
@@ -48,9 +75,14 @@ def _disassemble_segments(
             seen.add(off)
             unique_symbols.append((off, name))
 
-    md = Cs(CS_ARCH_X86, CS_MODE_64 if is_64 else CS_MODE_32)
-    results = []
+    if arch == "arm64":
+        md = Cs(CS_ARCH_ARM64, CS_MODE_ARM)
+    elif arch == "x86":
+        md = Cs(CS_ARCH_X86, CS_MODE_32)
+    else:
+        md = Cs(CS_ARCH_X86, CS_MODE_64)
 
+    results = []
     for idx, (start_off, name) in enumerate(unique_symbols):
         end_off = unique_symbols[idx + 1][0] if idx + 1 < len(unique_symbols) else len(text_bytes)
         func_bytes = text_bytes[start_off:end_off]
@@ -85,26 +117,37 @@ def _disassemble_segments(
 
 def _extract_pe_functions(binary_path: str) -> list[dict]:
     pe = pefile.PE(binary_path)
-    is_64 = pe.FILE_HEADER.Machine == 0x8664
-    image_base = pe.OPTIONAL_HEADER.ImageBase
+    machine = pe.FILE_HEADER.Machine
+    if machine == 0xAA64:
+        arch = "arm64"
+    elif machine == 0x8664:
+        arch = "x86_64"
+    else:
+        arch = "x86"
 
-    text_section = next(
-        (s for s in pe.sections if s.Name.rstrip(b"\x00") == b".text"), None
-    )
+    image_base = pe.OPTIONAL_HEADER.ImageBase
+    text_section = next((s for s in pe.sections if s.Name.rstrip(b"\x00") == b".text"), None)
     if not text_section:
         raise ValueError(f"No .text section found in {binary_path}")
 
     text_rva = text_section.VirtualAddress
     text_size = text_section.Misc_VirtualSize
     text_bytes = text_section.get_data()[:text_size]
-    symbols = _find_prologue_offsets(text_bytes)
+    symbols = _find_arm64_prologues(text_bytes) if arch == "arm64" else _find_x64_prologues(text_bytes)
 
-    return _disassemble_segments(text_bytes, image_base + text_rva, symbols, is_64=is_64)
+    return _disassemble_segments(text_bytes, image_base + text_rva, symbols, arch=arch)
 
 def _extract_elf_functions(binary_path: str) -> list[dict]:
-    """Lightweight native ELF .text extractor without extra dependencies."""
     with open(binary_path, "rb") as f:
         data = f.read()
-    is_64 = data[4] == 2
-    symbols = _find_prologue_offsets(data)
-    return _disassemble_segments(data, 0x0, symbols, is_64=is_64)
+    # ELF e_machine at offset 18 (little-endian uint16): 0xB7 = AArch64 (ARM64), 0x3E = x86_64
+    e_machine = int.from_bytes(data[18:20], "little")
+    if e_machine == 0xB7:
+        arch = "arm64"
+    elif data[4] == 2:
+        arch = "x86_64"
+    else:
+        arch = "x86"
+
+    symbols = _find_arm64_prologues(data) if arch == "arm64" else _find_x64_prologues(data)
+    return _disassemble_segments(data, 0x0, symbols, arch=arch)
