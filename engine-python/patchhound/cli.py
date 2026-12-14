@@ -8,6 +8,8 @@ from rich.syntax import Syntax
 from rich.table import Table
 from patchhound.disassembler import extract_functions
 from patchhound.analyzer import analyze_function_diff
+from patchhound.rust_bridge import get_rust_fingerprint
+from patchhound.cfg import export_mermaid_cfg
 
 app = typer.Typer(help="PatchHound: Local-First AI Semantic Binary Diff & 1-Day Vulnerability Analyzer")
 console = Console()
@@ -110,7 +112,7 @@ def write_sarif_report(path: str, new_bin: str, findings: list[dict]) -> None:
             "tool": {
                 "driver": {
                     "name": "PatchHound",
-                    "version": "0.4.0",
+                    "version": "0.6.0",
                     "informationUri": "https://github.com"
                 }
             },
@@ -128,23 +130,44 @@ def diff(
     show_asm: bool = typer.Option(False, "--show-asm", help="Print instruction-level diff in terminal"),
     output: str = typer.Option(None, "--output", "-o", help="Export Markdown audit report (e.g. report.md)"),
     sarif: str = typer.Option(None, "--sarif", help="Export GitHub Code Scanning SARIF report (e.g. results.sarif)"),
+    cfg_out: str = typer.Option(None, "--cfg", help="Export Mermaid Control Flow Graph Markdown (e.g. cfg.md)"),
+    json_out: bool = typer.Option(False, "--json", help="Print machine-readable JSON output for CI/CD pipelines"),
 ):
     """Compare two compiled binaries and explain security patches using local AI."""
-    console.print(Panel.fit("[bold cyan]PatchHound v0.4.0[/bold cyan] — Semantic Binary Patch Analyzer"))
+    if not json_out:
+        console.print(Panel.fit("[bold cyan]PatchHound v0.6.0[/bold cyan] — Semantic Binary Patch Analyzer"))
 
-    with console.status("[bold green]Disassembling and aligning functions..."):
-        old_funcs = extract_functions(old_bin)
-        new_funcs = extract_functions(new_bin)
-        changed, unchanged_count = align_modified_functions(old_funcs, new_funcs)
+    fp_old = get_rust_fingerprint(old_bin)
+    fp_new = get_rust_fingerprint(new_bin)
+    if fp_old and fp_new:
+        if not json_out:
+            console.print(
+                f"[dim]⚡ Rust Core Pre-Scan: {fp_new['format']} ({fp_new['architecture']}) | "
+                f".text {fp_old['text_section_size']}B -> {fp_new['text_section_size']}B[/dim]"
+            )
+        if fp_old["text_sha256"] == fp_new["text_sha256"]:
+            if json_out:
+                print(json.dumps({"version": "0.6.0", "modified_count": 0, "findings": []}, indent=2))
+            else:
+                console.print("[bold green]✓ Identical .text section SHA-256 — binaries are functionally identical.[/bold green]")
+            return
 
-    console.print(
-        f"[green]✓[/green] Analyzed [bold]{len(new_funcs)}[/bold] functions | "
-        f"[dim]{unchanged_count} identical (filtered out)[/dim] | "
-        f"[bold yellow]{len(changed)} modified[/bold yellow]\n"
-    )
+    old_funcs = extract_functions(old_bin)
+    new_funcs = extract_functions(new_bin)
+    changed, unchanged_count = align_modified_functions(old_funcs, new_funcs)
+
+    if not json_out:
+        console.print(
+            f"[green]✓[/green] Analyzed [bold]{len(new_funcs)}[/bold] functions | "
+            f"[dim]{unchanged_count} identical (filtered out)[/dim] | "
+            f"[bold yellow]{len(changed)} modified[/bold yellow]\n"
+        )
 
     if not changed:
-        console.print("[bold green]No functional logic changes detected between binaries.[/bold green]")
+        if json_out:
+            print(json.dumps({"version": "0.6.0", "modified_count": 0, "findings": []}, indent=2))
+        else:
+            console.print("[bold green]No functional logic changes detected between binaries.[/bold green]")
         return
 
     findings = []
@@ -165,6 +188,8 @@ def diff(
                 "old_size": old_d["size"],
                 "new_size": new_d["size"],
                 "asm_diff": asm_diff,
+                "old_asm": old_d["asm"],
+                "new_asm": new_d["asm"],
             })
             table.add_row(
                 label,
@@ -173,7 +198,8 @@ def diff(
                 old_d["hash"][:12],
                 new_d["hash"][:12],
             )
-        console.print(table)
+        if not json_out:
+            console.print(table)
     else:
         report_table = Table(title="AI 1-Day Vulnerability & Patch Report", show_lines=True)
         report_table.add_column("Function", style="cyan", no_wrap=True)
@@ -184,34 +210,47 @@ def diff(
         for old_d, new_d in changed:
             label = f"{old_d['name']} -> {new_d['name']}"
             asm_diff = compute_asm_diff(old_d["asm"], new_d["asm"], label)
-            with console.status(f"Auditing [bold]{label}[/bold] with [cyan]{model}[/cyan]..."):
-                try:
-                    report = analyze_function_diff(label, old_d["asm"], new_d["asm"], model=model)
-                    details = f"{report.summary}\n[dim]Exploitability: {report.exploitability_notes}[/dim]"
-                    report_table.add_row(label, f"{report.risk_score}/10", report.vulnerability_type, details)
-                    findings.append({
-                        "label": label,
-                        "old_size": old_d["size"],
-                        "new_size": new_d["size"],
-                        "asm_diff": asm_diff,
-                        **report.model_dump(),
-                    })
-                except Exception as exc:
-                    report_table.add_row(label, "ERR", "LLM Connection Failed", str(exc))
+            try:
+                report = analyze_function_diff(label, old_d["asm"], new_d["asm"], model=model)
+                details = f"{report.summary}\n[dim]Exploitability: {report.exploitability_notes}[/dim]"
+                report_table.add_row(label, f"{report.risk_score}/10", report.vulnerability_type, details)
+                findings.append({
+                    "label": label,
+                    "old_size": old_d["size"],
+                    "new_size": new_d["size"],
+                    "asm_diff": asm_diff,
+                    "old_asm": old_d["asm"],
+                    "new_asm": new_d["asm"],
+                    **report.model_dump(),
+                })
+            except Exception as exc:
+                report_table.add_row(label, "ERR", "LLM Connection Failed", str(exc))
 
-        console.print(report_table)
+        if not json_out:
+            console.print(report_table)
 
-    if show_asm:
+    if show_asm and not json_out:
         for item in findings:
             console.print(Panel(Syntax(item["asm_diff"], "diff", theme="monokai"), title=item["label"]))
 
     if output:
         write_markdown_report(output, old_bin, new_bin, findings)
-        console.print(f"[bold green]✓ Markdown report saved to {output}[/bold green]")
+        if not json_out:
+            console.print(f"[bold green]✓ Markdown report saved to {output}[/bold green]")
 
     if sarif:
         write_sarif_report(sarif, new_bin, findings)
-        console.print(f"[bold green]✓ SARIF security report saved to {sarif}[/bold green]")
+        if not json_out:
+            console.print(f"[bold green]✓ SARIF security report saved to {sarif}[/bold green]")
+
+    if cfg_out:
+        export_mermaid_cfg(cfg_out, findings)
+        if not json_out:
+            console.print(f"[bold green]✓ Mermaid Control Flow Graph saved to {cfg_out}[/bold green]")
+
+    if json_out:
+        clean_findings = [{k: v for k, v in f.items() if k not in {"old_asm", "new_asm"}} for f in findings]
+        print(json.dumps({"version": "0.6.0", "modified_count": len(clean_findings), "findings": clean_findings}, indent=2))
 
 if __name__ == "__main__":
     app()
