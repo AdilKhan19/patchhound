@@ -10,6 +10,7 @@ from patchhound.disassembler import extract_functions
 from patchhound.analyzer import analyze_function_diff
 from patchhound.rust_bridge import get_rust_fingerprint
 from patchhound.cfg import export_mermaid_cfg
+from patchhound.html_report import write_html_report
 
 app = typer.Typer(help="PatchHound: Local-First AI Semantic Binary Diff & 1-Day Vulnerability Analyzer")
 console = Console()
@@ -112,7 +113,7 @@ def write_sarif_report(path: str, new_bin: str, findings: list[dict]) -> None:
             "tool": {
                 "driver": {
                     "name": "PatchHound",
-                    "version": "0.6.0",
+                    "version": "0.7.0",
                     "informationUri": "https://github.com"
                 }
             },
@@ -131,11 +132,12 @@ def diff(
     output: str = typer.Option(None, "--output", "-o", help="Export Markdown audit report (e.g. report.md)"),
     sarif: str = typer.Option(None, "--sarif", help="Export GitHub Code Scanning SARIF report (e.g. results.sarif)"),
     cfg_out: str = typer.Option(None, "--cfg", help="Export Mermaid Control Flow Graph Markdown (e.g. cfg.md)"),
+    html_out: str = typer.Option(None, "--html", help="Export interactive dark-mode HTML report (e.g. report.html)"),
     json_out: bool = typer.Option(False, "--json", help="Print machine-readable JSON output for CI/CD pipelines"),
 ):
     """Compare two compiled binaries and explain security patches using local AI."""
     if not json_out:
-        console.print(Panel.fit("[bold cyan]PatchHound v0.6.0[/bold cyan] — Semantic Binary Patch Analyzer"))
+        console.print(Panel.fit("[bold cyan]PatchHound v0.7.0[/bold cyan] — Semantic Binary Patch Analyzer"))
 
     fp_old = get_rust_fingerprint(old_bin)
     fp_new = get_rust_fingerprint(new_bin)
@@ -147,7 +149,7 @@ def diff(
             )
         if fp_old["text_sha256"] == fp_new["text_sha256"]:
             if json_out:
-                print(json.dumps({"version": "0.6.0", "modified_count": 0, "findings": []}, indent=2))
+                print(json.dumps({"version": "0.7.0", "modified_count": 0, "findings": []}, indent=2))
             else:
                 console.print("[bold green]✓ Identical .text section SHA-256 — binaries are functionally identical.[/bold green]")
             return
@@ -165,7 +167,7 @@ def diff(
 
     if not changed:
         if json_out:
-            print(json.dumps({"version": "0.6.0", "modified_count": 0, "findings": []}, indent=2))
+            print(json.dumps({"version": "0.7.0", "modified_count": 0, "findings": []}, indent=2))
         else:
             console.print("[bold green]No functional logic changes detected between binaries.[/bold green]")
         return
@@ -248,9 +250,14 @@ def diff(
         if not json_out:
             console.print(f"[bold green]✓ Mermaid Control Flow Graph saved to {cfg_out}[/bold green]")
 
+    if html_out:
+        write_html_report(html_out, old_bin, new_bin, findings)
+        if not json_out:
+            console.print(f"[bold green]✓ HTML dashboard saved to {html_out}[/bold green]")
+
     if json_out:
         clean_findings = [{k: v for k, v in f.items() if k not in {"old_asm", "new_asm"}} for f in findings]
-        print(json.dumps({"version": "0.6.0", "modified_count": len(clean_findings), "findings": clean_findings}, indent=2))
+        print(json.dumps({"version": "0.7.0", "modified_count": len(clean_findings), "findings": clean_findings}, indent=2))
 
 if __name__ == "__main__":
     app()
