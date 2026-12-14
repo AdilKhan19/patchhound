@@ -22,3 +22,5 @@ audit_report.md
 *.sarif
 
 cfg_diff.md
+
+*.html

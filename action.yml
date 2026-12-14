@@ -1,0 +1,40 @@
+name: "PatchHound Binary Security Diff"
+description: "Automated semantic binary diffing, Control Flow Graph analysis, and 1-day vulnerability auditing."
+branding:
+  icon: "shield"
+  color: "orange"
+
+inputs:
+  old_binary:
+    description: "Path to the baseline/unpatched binary (v1)"
+    required: true
+  new_binary:
+    description: "Path to the updated/patched binary (v2)"
+    required: true
+  sarif_output:
+    description: "Optional path to write GitHub Code Scanning SARIF results"
+    required: false
+    default: "patchhound.sarif"
+  markdown_output:
+    description: "Optional path to write Markdown security report"
+    required: false
+    default: "patchhound_report.md"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.11"
+
+    - name: Install PatchHound Dependencies
+      shell: bash
+      run: pip install typer rich pefile capstone ollama pydantic mcp
+
+    - name: Run PatchHound Binary Audit
+      shell: bash
+      run: |
+        PYTHONPATH=${{ github.action_path }}/engine-python \
+        python -m patchhound.cli "${{ inputs.old_binary }}" "${{ inputs.new_binary }}" \
+        --no-ai --sarif "${{ inputs.sarif_output }}" --output "${{ inputs.markdown_output }}"
