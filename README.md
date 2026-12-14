@@ -90,6 +90,38 @@ Your AI agent now has access to:
 
 ---
 
+## ⚙️ Use PatchHound in GitHub Actions (CI/CD Security Audits)
+Drop PatchHound into any repository's workflow (`.github/workflows/binary-audit.yml`) to automatically audit compiled release artifacts and upload SARIF alerts to GitHub's **Security** tab:
+
+```yaml
+name: Binary Patch Security Audit
+on: [pull_request]
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run PatchHound Diff
+        uses: AdilKhan19/patchhound@v0.7.0
+        with:
+          old_binary: "build/app_v1"
+          new_binary: "build/app_v2"
+          sarif_output: "patchhound.sarif"
+      - name: Upload SARIF to GitHub Code Scanning
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: patchhound.sarif
+```
+
+## 🖥️ Export Dark-Mode HTML Security Dashboards
+Generate a standalone, browser-ready HTML security diff report with risk badges and instruction-level diffs:
+```bash
+PYTHONPATH=engine-python python -m patchhound.cli samples/cve_v1.exe samples/cve_v2.exe --no-ai --html audit_report.html
+```
+
 ##  Repository Architecture
 ```text
 patchhound/
