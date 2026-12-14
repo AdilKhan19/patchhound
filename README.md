@@ -23,6 +23,14 @@
 ---
 
 ##  Quickstart
+### 3. Generate Visual Control Flow Graphs & CI/CD JSON Output
+```bash
+# Export a GitHub-renderable Mermaid flowchart of modified basic blocks
+PYTHONPATH=engine-python python -m patchhound.cli samples/cve_v1.exe samples/cve_v2.exe --no-ai --cfg cfg_diff.md
+
+# Output machine-readable JSON for automated CI/CD security pipelines
+PYTHONPATH=engine-python python -m patchhound.cli samples/cve_v1.exe samples/cve_v2.exe --no-ai --json
+```
 
 ### 1. Install
 ```bash
