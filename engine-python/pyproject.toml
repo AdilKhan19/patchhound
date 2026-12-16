@@ -4,8 +4,20 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "patchhound"
-version = "0.2.0"
-description = "Local-First AI Semantic Binary Diff & 1-Day Vulnerability Analyzer"
+version = "0.8.0"
+description = "Local-First AI Semantic Binary Diff & 1-Day Vulnerability Analyzer (CLI + MCP Server)"
+license = { text = "MIT" }
+authors = [{ name = "AdilKhan19" }]
+keywords = ["reverse-engineering", "binary-analysis", "security", "mcp", "llm", "vulnerability-research"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Information Technology",
+    "Topic :: Security",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+]
 requires-python = ">=3.10"
 dependencies = [
     "typer>=0.12.0",
@@ -16,6 +28,11 @@ dependencies = [
     "pydantic>=2.7.0",
     "mcp>=1.0.0"
 ]
+
+[project.urls]
+Homepage = "https://github.com"
+Repository = "https://github.com"
+Issues = "https://github.com"
 
 [project.scripts]
 patchhound = "patchhound.cli:app"
