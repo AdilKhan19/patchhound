@@ -127,6 +127,7 @@ def diff(
     old_bin: str = typer.Argument(..., help="Path to unpatched binary (v1)"),
     new_bin: str = typer.Argument(..., help="Path to patched binary (v2)"),
     model: str = typer.Option("qwen2.5-coder:7b", "--model", "-m", help="Local Ollama model name"),
+    provider: str = typer.Option("ollama", "--provider", "-p", help="LLM provider: ollama, openai, or anthropic"),
     no_ai: bool = typer.Option(False, "--no-ai", help="Only run structural disassembly diff without LLM"),
     show_asm: bool = typer.Option(False, "--show-asm", help="Print instruction-level diff in terminal"),
     output: str = typer.Option(None, "--output", "-o", help="Export Markdown audit report (e.g. report.md)"),
@@ -213,7 +214,7 @@ def diff(
             label = f"{old_d['name']} -> {new_d['name']}"
             asm_diff = compute_asm_diff(old_d["asm"], new_d["asm"], label)
             try:
-                report = analyze_function_diff(label, old_d["asm"], new_d["asm"], model=model)
+                report = analyze_function_diff(label, old_d["asm"], new_d["asm"], model=model, provider=provider)
                 details = f"{report.summary}\n[dim]Exploitability: {report.exploitability_notes}[/dim]"
                 report_table.add_row(label, f"{report.risk_score}/10", report.vulnerability_type, details)
                 findings.append({

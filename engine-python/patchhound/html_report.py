@@ -41,7 +41,7 @@ def write_html_report(path: str, old_bin: str, new_bin: str, findings: list[dict
 </head>
 <body>
   <div class="container">
-    <h1>🐕‍🦺 PatchHound Security &amp; Binary Diff Report</h1>
+    <h1>PatchHound Security &amp; Binary Diff Report</h1>
     <p class="meta"><strong>v1:</strong> <code>{html.escape(old_bin)}</code> &nbsp;|&nbsp; <strong>v2:</strong> <code>{html.escape(new_bin)}</code> &nbsp;|&nbsp; <strong>Modified Functions:</strong> {len(findings)}</p>
     {''.join(cards)}
   </div>
